@@ -85,17 +85,19 @@ static void cube(){
  glEnableVertexAttribArray(1);glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)(3*sizeof(float)));
 }
 static float terrainHeight(float x,float z){
-    // Refined procedural terrain: rolling hills, shallow valleys and a flatter village path.
-    float h = 0.42f*sinf(x*0.19f)*cosf(z*0.16f)
-            + 0.20f*sinf((x+z)*0.43f)
-            + 0.12f*cosf((x-z)*0.31f);
-    float village = expf(-(x*x)/(2.0f*13.0f*13.0f) - ((z+18.0f)*(z+18.0f))/(2.0f*22.0f*22.0f));
-    h *= (1.0f-0.72f*village);
-    // Keep the main road, bridge approach and training field relatively level.
-    float road = expf(-(x*x)/(2.0f*3.8f*3.8f));
-    float field = expf(-((x-34.0f)*(x-34.0f)+(z+10.0f)*(z+10.0f))/(2.0f*10.0f*10.0f));
-    h *= (1.0f-0.78f*road-0.65f*field);
-    return h;
+    // Smooth, game-friendly terrain: broad hills + low-frequency detail.
+    float broad = 0.62f*sinf(x*0.115f)*cosf(z*0.105f);
+    float mid   = 0.16f*sinf((x+z)*0.23f) + 0.10f*cosf((x-z)*0.19f);
+    float h = broad + mid;
+
+    // Flatten the main village corridor and training area without creating a giant
+    // floating slab over the terrain.
+    float village = expf(-(x*x)/(2.0f*14.0f*14.0f) - ((z+18.0f)*(z+18.0f))/(2.0f*24.0f*24.0f));
+    float road = expf(-(x*x)/(2.0f*4.2f*4.2f));
+    float field = expf(-((x-34.0f)*(x-34.0f)+(z+10.0f)*(z+10.0f))/(2.0f*11.0f*11.0f));
+    h *= (1.0f-0.88f*village);
+    h *= (1.0f-0.80f*road-0.72f*field);
+    return std::clamp(h,-0.55f,0.85f);
 }
 static bool canMoveTo(float nx,float nz){
     nx=std::clamp(nx,-43.0f,43.0f); nz=std::clamp(nz,-68.0f,28.0f);
@@ -108,15 +110,36 @@ static float groundY(float x,float z){ return terrainHeight(x,z); }
 static void buildTerrain(){
     const int N=72; const float minX=-48.0f,maxX=48.0f,minZ=-76.0f,maxZ=34.0f;
     struct V{float x,y,z,nx,ny,nz;};
+    std::vector<float> h(N*N);
+    auto H=[&](int ix,int iz)->float{return h[iz*N+ix];};
+    for(int iz=0;iz<N;iz++) for(int ix=0;ix<N;ix++){
+        float x=minX+(maxX-minX)*ix/(N-1), z=minZ+(maxZ-minZ)*iz/(N-1);
+        h[iz*N+ix]=terrainHeight(x,z);
+    }
     std::vector<V> verts; verts.reserve((N-1)*(N-1)*6);
-    auto pos=[&](int ix,int iz){float x=minX+(maxX-minX)*ix/(N-1),z=minZ+(maxZ-minZ)*iz/(N-1);return std::array<float,3>{x,terrainHeight(x,z),z};};
+    auto pos=[&](int ix,int iz){float x=minX+(maxX-minX)*ix/(N-1),z=minZ+(maxZ-minZ)*iz/(N-1);return std::array<float,3>{x,H(ix,iz),z};};
+    auto normalAt=[&](int ix,int iz){
+        int lx=std::max(0,ix-1), rx=std::min(N-1,ix+1), dz0=std::max(0,iz-1), dz1=std::min(N-1,iz+1);
+        float dx=(maxX-minX)/(N-1), dz=(maxZ-minZ)/(N-1);
+        float sx=(H(rx,iz)-H(lx,iz))/((rx-lx)*dx);
+        float sz=(H(ix,dz1)-H(ix,dz0))/((dz1-dz0)*dz);
+        float nx=-sx,ny=1.0f,nz=-sz,l=sqrtf(nx*nx+ny*ny+nz*nz);
+        return std::array<float,3>{nx/l,ny/l,nz/l};
+    };
     for(int iz=0;iz<N-1;iz++) for(int ix=0;ix<N-1;ix++){
         auto a=pos(ix,iz),b=pos(ix+1,iz),c=pos(ix+1,iz+1),d=pos(ix,iz+1);
-        auto add=[&](auto p,auto q,auto r){float ux=q[0]-p[0],uy=q[1]-p[1],uz=q[2]-p[2],vx=r[0]-p[0],vy=r[1]-p[1],vz=r[2]-p[2];float nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;float l=sqrtf(nx*nx+ny*ny+nz*nz);nx/=l;ny/=l;nz/=l;verts.push_back({p[0],p[1],p[2],nx,ny,nz});};
-        add(a,b,c);add(a,c,d);
+        auto na=normalAt(ix,iz),nb=normalAt(ix+1,iz),nc=normalAt(ix+1,iz+1),nd=normalAt(ix,iz+1);
+        verts.push_back({a[0],a[1],a[2],na[0],na[1],na[2]});
+        verts.push_back({b[0],b[1],b[2],nb[0],nb[1],nb[2]});
+        verts.push_back({c[0],c[1],c[2],nc[0],nc[1],nc[2]});
+        verts.push_back({a[0],a[1],a[2],na[0],na[1],na[2]});
+        verts.push_back({c[0],c[1],c[2],nc[0],nc[1],nc[2]});
+        verts.push_back({d[0],d[1],d[2],nd[0],nd[1],nd[2]});
     }
     terrainVertexCount=(GLsizei)verts.size();
-    glGenVertexArrays(1,&terrainVao);glBindVertexArray(terrainVao);glGenBuffers(1,&terrainVbo);glBindBuffer(GL_ARRAY_BUFFER,terrainVbo);glBufferData(GL_ARRAY_BUFFER,verts.size()*sizeof(V),verts.data(),GL_STATIC_DRAW);
+    glGenVertexArrays(1,&terrainVao);glBindVertexArray(terrainVao);
+    glGenBuffers(1,&terrainVbo);glBindBuffer(GL_ARRAY_BUFFER,terrainVbo);
+    glBufferData(GL_ARRAY_BUFFER,verts.size()*sizeof(V),verts.data(),GL_STATIC_DRAW);
     glEnableVertexAttribArray(0);glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(V),(void*)0);
     glEnableVertexAttribArray(1);glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,sizeof(V),(void*)(3*sizeof(float)));
 }
@@ -183,7 +206,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_moondestiny_game_NativeBridge_render(
  float sun=0.5f+0.5f*sinf(dayClock*6.2831853f);float skyR=.20f+.20f*sun,skyG=.30f+.30f*sun,skyB=.48f+.40f*sun;
  glClearColor(skyR,skyG,skyB,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
  glUseProgram(program);glBindVertexArray(vao);glUniform3f(uLight,-.48f,.70f+.25f*sun,.34f);
- drawTerrain();draw(0,-.50f,-8,7.6f,.08f,82,.54f,.49f,.40f);draw(0,-.46f,-8,42,.07f,8,.58f,.52f,.43f);draw(0,-.43f,-8,22,.06f,22,.61f,.55f,.45f);
+ drawTerrain();draw(0,terrainHeight(0,-8)+.035f,-8,7.2f,.06f,82,.48f,.40f,.30f);draw(0,terrainHeight(0,-8)+.045f,-8,38,.055f,7.5f,.52f,.44f,.34f);draw(0,terrainHeight(0,-8)+.05f,-8,20,.055f,20,.50f,.43f,.33f);
  for(int i=0;i<5;i++){float z=-19.0f+i*7.0f;villageHouse(-15.0f,z,5.2f,3.8f,4.2f,.55f,.22f,.17f);villageHouse(15.0f,z-2.0f,5.4f,4.4f,4.5f,.25f,.34f,.48f);} 
  villageHouse(-7.5f,-25,6.5f,5.0f,5.0f,.60f,.27f,.17f);villageHouse(8.0f,-29,7.0f,5.4f,5.2f,.58f,.28f,.16f);villageHouse(-17.0f,8,5.5f,3.6f,4.5f,.35f,.25f,.18f);villageHouse(17.0f,10,5.5f,3.8f,4.5f,.24f,.32f,.48f);
  draw(-5.5f,2.0f,-36,1.0f,4.0f,1.0f,.42f,.28f,.18f);draw(5.5f,2.0f,-36,1.0f,4.0f,1.0f,.42f,.28f,.18f);draw(0,4.1f,-36,12.0f,.9f,1.2f,.62f,.25f,.17f);draw(0,5.0f,-36,8.5f,.35f,1.3f,.22f,.18f,.15f);
@@ -236,8 +259,8 @@ extern "C" JNIEXPORT void JNICALL Java_com_moondestiny_game_NativeBridge_touch(J
             // The Java overlay sends the joystick displacement from a fixed center.
             // Do not use the previous touch position as the new origin; that caused
             // movement to collapse to nearly zero after the first frame.
-            float dx=std::clamp((x-.16f)/.12f,-1.0f,1.0f);
-            float dy=std::clamp((y-.80f)/.12f,-1.0f,1.0f);
+            float dx=-std::clamp((x-.16f)/.12f,-1.0f,1.0f);
+            float dy=-std::clamp((y-.80f)/.12f,-1.0f,1.0f);
             float mag=sqrtf(dx*dx+dy*dy); if(mag>1.0f){dx/=mag;dy/=mag;mag=1.0f;}
             sprinting=mag>.72f&&stamina>.01f;
             float speed=sprinting?0.092f:0.060f;
@@ -247,7 +270,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_moondestiny_game_NativeBridge_touch(J
             float nx=playerX + (sinf(camYaw)*forward + cosf(camYaw)*right)*speed;
             float nz=playerZ + (cosf(camYaw)*forward - sinf(camYaw)*right)*speed;
             if(canMoveTo(nx,nz)){playerX=nx;playerZ=nz;}
-            if(sprinting)stamina=std::max(0.0f,stamina-.0045f);
+            if(sprinting)stamina=std::max(0.0f,stamina-.0045f); // walking never consumes stamina
             for(int i=0;i<5;i++){float sx=31.0f+(i%3)*4.0f;float sz=-40.0f-(i/3)*7.0f;float ddx=playerX-sx,ddz=playerZ-sz;if(scrolls<=i&&ddx*ddx+ddz*ddz<3.0f)scrolls++;}
         } else if(x>.42f){
             // Inverted touch camera: moving finger right rotates camera left and

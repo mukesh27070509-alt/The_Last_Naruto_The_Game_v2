@@ -1,8 +1,8 @@
-# Moon Destiny — Android custom-engine prototype (v1.0)
+# Moon Destiny — Android custom-engine prototype (v1.1)
 
 Moon Destiny is an original, unofficial anime-inspired open-world ninja action RPG prototype built without Unity, Unreal Engine, or Godot. It uses C++17, OpenGL ES 3.0, JNI, Android Java, CMake and Gradle.
 
-## v1.0 — Traversal, controls and terrain refinement
+## v1.1 — Traversal, controls and terrain refinement
 
 ### Controls
 - Fixed on-screen movement joystick at the lower-left.
@@ -39,3 +39,12 @@ Run **Build Moon Destiny Android APK** in GitHub Actions and download `Moon-Dest
 This remains a technical prototype. The renderer still uses procedural primitive geometry rather than production character meshes, skeletal animation, PBR texture sets, advanced collision, world streaming, voice acting, or a complete story campaign. Those require substantially more assets and engineering.
 
 The project uses an original anime-inspired presentation. Naruto and related franchise characters/world elements are copyrighted by their respective rights holders. Do not distribute copyrighted character models, textures, music, voices, or movie assets unless you have the required rights.
+
+
+## v1.1 fixes
+- Walking does not consume stamina.
+- Sprinting consumes stamina.
+- Dodging consumes stamina.
+- Both joystick axes are inverted.
+- Removed the large floating terrain slabs that caused the flat/overlayed terrain visible in screenshots.
+- Terrain now uses smooth sampled normals and multi-scale height variation for cleaner hills and lighting.
