@@ -91,22 +91,98 @@ extern "C" JNIEXPORT void JNICALL Java_com_moondestiny_game_NativeBridge_init(JN
  cube();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glCullFace(GL_BACK);
 }
 extern "C" JNIEXPORT void JNICALL Java_com_moondestiny_game_NativeBridge_resize(JNIEnv*,jclass,jint w,jint h){width=w;height=std::max(1,(int)h);glViewport(0,0,width,height);}
+static void tree(float x,float z,float scale){
+ draw(x,0.65f,z,.34f,1.3f*scale,.34f,.28f,.17f,.10f);
+ draw(x,1.65f*scale,z,.95f*scale,1.55f*scale,.95f*scale,.12f,.34f,.20f);
+ draw(x-.28f*scale,2.05f*scale,z+.08f,.62f*scale,.72f*scale,.62f*scale,.18f,.43f,.24f);
+}
+static void villageHouse(float x,float z,float w,float h,float d,float roofR,float roofG,float roofB){
+ draw(x,h*.5f,z,w,h,d,.78f,.68f,.52f);
+ draw(x,h+.22f,z,w*1.12f,.38f,d*1.12f,roofR,roofG,roofB);
+ draw(x,h*.42f,z+d*.505f,w*.24f,h*.48f,.06f,.24f,.30f,.38f);
+ draw(x-w*.28f,h*.72f,z+d*.505f,w*.18f,.22f,.06f,.24f,.30f,.38f);
+}
+static void streetLamp(float x,float z){
+ draw(x,1.45f,z,.12f,2.9f,.12f,.18f,.18f,.20f);
+ draw(x,2.95f,z,.55f,.28f,.55f,.92f,.72f,.34f);
+}
 extern "C" JNIEXPORT void JNICALL Java_com_moondestiny_game_NativeBridge_render(JNIEnv*,jclass){
  anim+=.016f;missionTime+=.016f;if(attackFlash>0)attackFlash-=.035f;
  if(charging && chakra>0)chakra=std::max(0.0f,chakra-.0025f);else chakra=std::min(1.0f,chakra+.0009f);
- if(enemyHp<=0){enemyX=2.8f;enemyZ=-8.0f;enemyHp=1.0f;}
- // Lightweight enemy pressure: approaches slowly when in range.
+ if(enemyHp<=0){enemyX=playerX+3.0f;enemyZ=playerZ-5.0f;enemyHp=1.0f;}
  float dx=playerX-enemyX,dz=playerZ-enemyZ,dist=sqrtf(dx*dx+dz*dz);
  if(dist>1.7f && dist<12.0f){enemyX+=(dx/(dist+0.001f))*.008f;enemyZ+=(dz/(dist+0.001f))*.008f;}
- glClearColor(.035f,.065f,.13f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);glUseProgram(program);glBindVertexArray(vao);glUniform3f(uLight,-.48f,.88f,.34f);
- draw(0,-.68f,-3,42,.25f,42,.13f,.19f,.28f);
- draw(0,-.52f,-4,3,.07f,35,.30f,.32f,.38f);
- // rocks, ruined pillars and moonlit architecture
- for(int i=0;i<9;i++){float x=(i-4)*2.7f;draw(x,.45f,-12-(i%3)*2,.75f,2.0f,.75f,.20f,.25f,.36f);}
- draw(-9,1.0f,-18,5,2.8f,2,.17f,.23f,.34f);draw(9,1.4f,-20,6,3.5f,2,.16f,.22f,.34f);
- // large moon disk represented as a bright distant blockout; final art uses skybox/sphere
- draw(0,8.0f,-28,5.5f,5.5f,.3f,.63f,.72f,.88f);
- character(playerX,playerZ,true);character(enemyX,enemyZ,false);
+
+ glClearColor(.40f,.66f,.88f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+ glUseProgram(program);glBindVertexArray(vao);glUniform3f(uLight,-.48f,.88f,.34f);
+
+ // Large traversable terrain with a central stone road and village plaza.
+ draw(0,-.72f,-8,100,.32f,100,.25f,.39f,.25f);
+ draw(0,-.50f,-8,9,.08f,82,.54f,.49f,.40f);
+ draw(0,-.46f,-8,42,.07f,8,.58f,.52f,.43f);
+ draw(0,-.43f,-8,22,.06f,22,.61f,.55f,.45f);
+
+ // Main village blocks, storefronts and side streets.
+ for(int i=0;i<5;i++){
+   float z=-19.0f+i*7.0f;
+   villageHouse(-15.0f,z,5.2f,3.8f,4.2f,.55f,.22f,.17f);
+   villageHouse(15.0f,z-2.0f,5.4f,4.4f,4.5f,.25f,.34f,.48f);
+ }
+ villageHouse(-7.5f,-25,6.5f,5.0f,5.0f,.60f,.27f,.17f);
+ villageHouse(8.0f,-29,7.0f,5.4f,5.2f,.58f,.28f,.16f);
+ villageHouse(-17.0f,8,5.5f,3.6f,4.5f,.35f,.25f,.18f);
+ villageHouse(17.0f,10,5.5f,3.8f,4.5f,.24f,.32f,.48f);
+
+ // Village gate and watch towers at the north road.
+ draw(-5.5f,2.0f,-36,1.0f,4.0f,1.0f,.42f,.28f,.18f);
+ draw(5.5f,2.0f,-36,1.0f,4.0f,1.0f,.42f,.28f,.18f);
+ draw(0,4.1f,-36,12.0f,.9f,1.2f,.62f,.25f,.17f);
+ draw(0,5.0f,-36,8.5f,.35f,1.3f,.22f,.18f,.15f);
+
+ // Hokage mountain silhouette and carved stone faces represented by layered relief.
+ draw(0,5.0f,-53,48,13.0f,5.0f,.34f,.39f,.48f);
+ draw(-15,9.1f,-50,7.0f,4.0f,1.1f,.55f,.57f,.61f);
+ draw(-5,10.0f,-51,7.0f,4.6f,1.1f,.58f,.59f,.63f);
+ draw(5,10.2f,-51,7.0f,4.7f,1.1f,.56f,.58f,.62f);
+ draw(15,9.0f,-50,7.0f,4.0f,1.1f,.54f,.56f,.60f);
+
+ // Tree-lined outskirts and forest approach.
+ for(int i=0;i<13;i++){
+   float z=-47.0f+i*5.7f;
+   tree(-25.0f,z,1.0f+(i%3)*.12f);
+   tree(25.0f,z-2.0f,1.0f+(i%2)*.16f);
+ }
+ for(int i=0;i<18;i++){
+   float x=-39.0f+(i%9)*9.5f;
+   float z=-63.0f-(i/9)*8.0f;
+   tree(x,z,1.25f);
+ }
+
+ // Training field to the east: posts, targets and a small pond.
+ draw(34,-.48f,-7,17,.07f,17,.34f,.43f,.25f);
+ for(int i=0;i<5;i++){
+   float x=29.0f+i*2.5f;
+   draw(x,1.0f,-8,.22f,2.0f,.22f,.42f,.25f,.14f);
+   draw(x,2.1f,-8,.85f,.18f,.85f,.72f,.61f,.42f);
+ }
+ draw(35,-.35f,-22,10,.12f,7,.16f,.42f,.58f);
+
+ // Warm street lamps and village details.
+ for(int i=0;i<7;i++){streetLamp(-5.7f,-30.0f+i*8.0f);streetLamp(5.7f,-30.0f+i*8.0f);}
+ for(int i=0;i<8;i++){
+   float x=-3.5f+(i%4)*2.3f;
+   float z=-14.0f-(i/4)*5.0f;
+   draw(x,.08f,z,.8f,.16f,.8f,.63f,.31f,.13f);
+ }
+
+ // Player, roaming hostile and simple roaming villagers.
+ character(playerX,playerZ,true);
+ character(enemyX,enemyZ,false);
+ for(int i=0;i<4;i++){
+   float nx=-10.0f+i*6.7f;
+   float nz=-12.0f-(i%2)*5.0f;
+   character(nx,nz,false);
+ }
 }
 extern "C" JNIEXPORT void JNICALL Java_com_moondestiny_game_NativeBridge_touch(JNIEnv*,jclass,jfloat x,jfloat y,jint action){
  // Screen regions: left lower = movement stick; right = swipe camera; right lower buttons.
@@ -120,7 +196,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_moondestiny_game_NativeBridge_touch(J
  } else if(action==2){
    if(moving && x<.55f && y>.4f){
      float dx=x-stickX,dy=y-stickY;playerX+=dx*3.8f;playerZ+=dy*3.8f;
-     playerX=std::clamp(playerX,-9.0f,9.0f);playerZ=std::clamp(playerZ,-10.0f,5.0f);
+     playerX=std::clamp(playerX,-43.0f,43.0f);playerZ=std::clamp(playerZ,-68.0f,28.0f);
      stickX=x;stickY=y;
    } else if(x>.45f && y<.65f){camYaw+=(x-lastX)*2.2f;camPitch=std::clamp(camPitch+(y-lastY)*.8f,-.2f,.55f);lastX=x;lastY=y;}
  } else if(action==1 || action==3){moving=false;attacking=false;}

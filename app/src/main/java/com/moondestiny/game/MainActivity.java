@@ -27,13 +27,13 @@ public class MainActivity extends Activity {
         gameView = new GameView(this);
         root.addView(gameView);
         TextView title = new TextView(this);
-        title.setText("MOON DESTINY  |  CHAPTER 01: MOONLIT RUINS");
+        title.setText("MOON DESTINY  |  OPEN WORLD 0.6");
         title.setTextColor(Color.WHITE); title.setTextSize(12); title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setPadding(22,18,22,18);
         FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.LEFT);
         root.addView(title,hp);
         TextView controls = new TextView(this);
-        controls.setText("LEFT: MOVE     DRAG RIGHT: CAMERA     TAP RIGHT LOWER: ATTACK");
+        controls.setText("EXPLORE THE VILLAGE + TRAINING GROUNDS     LEFT: MOVE   RIGHT: LOOK   TAP: ATTACK");
         controls.setTextColor(Color.WHITE); controls.setTextSize(10);
         controls.setPadding(18,12,18,12);
         FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);

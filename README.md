@@ -1,41 +1,37 @@
-# Moon Destiny – Android custom-engine prototype (v0.5.1)
+# Moon Destiny — Android custom-engine prototype (v0.6)
 
-Unofficial fan-project prototype inspired by the moon setting and broad adventure premise of *The Last: Naruto the Movie*. Not affiliated with or endorsed by the rights holders.
+An original, unofficial anime-inspired open-world ninja action RPG prototype built without a commercial game engine. It uses C++17, OpenGL ES 3.0, JNI, Android Java, CMake and Gradle.
 
-## v0.5.1 additions
-- Third-person follow camera with swipe look control.
-- Basic touch movement and attack input.
-- Placeholder hero and enemy with simple approach behavior.
-- Enemy health/reset loop and chakra resource simulation.
-- Moonlit arena blockout, distant ruins, fog and directional diffuse/specular lighting.
-- Android 13 target (API 33), OpenGL ES 3.0, C++17/JNI.
-- ARM64 and ARMv7 build targets; GitHub Actions APK workflow.
+## v0.6 — Open-world foundation
+- Expanded traversable area with a broad village plaza and central roads.
+- Procedurally assembled village buildings, gate, street lamps and tree-lined outskirts.
+- Distant Hokage-mountain-inspired landmark relief.
+- Eastern training field with practice posts and a pond.
+- Additional roaming placeholder NPCs and a simple hostile encounter.
+- Larger movement bounds to explore the blockout world.
+- Android 13 target (API 33), OpenGL ES 3.0, C++17, ARM64 and ARMv7.
+- GitHub Actions workflow using Android SDK setup v4.
 
-## Build an APK (recommended)
-1. Create a GitHub repository and upload the extracted project contents.
-2. Open **Actions**.
-3. Run **Build Moon Destiny Android APK**.
-4. Download the `Moon-Destiny-Android-0.4-debug-APK` artifact from the successful run (the workflow artifact label is retained; app version is 0.5).
-5. Extract and install `app-debug.apk`.
+## Build APK with GitHub Actions
+1. Create a GitHub repository and upload the contents of this folder (including the hidden `.github` folder).
+2. Open the repository's **Actions** tab.
+3. Select **Build Moon Destiny Android APK** and run it, or push a commit to `main`/`master`.
+4. When the run succeeds, open its summary and download `Moon-Destiny-Android-0.6-debug-APK`.
+5. Extract the artifact and install `app-debug.apk` on an Android device.
 
-## Local build
-Install Android Studio with JDK 17, Android SDK Platform 35, NDK and CMake 3.22.1. Open the project folder and choose **Build > Build Bundle(s) / APK(s) > Build APK(s)**.
-
-Command line: `gradle assembleDebug` (Gradle 8.9).
-
-## Prototype controls
-- Drag in the lower-left region to move.
+## Controls
+- Drag in the lower-left screen region to move.
 - Swipe the right/upper region to rotate the camera.
-- Tap the lower-right region to attack when close to the enemy.
+- Tap the lower-right region to attack when close to an enemy.
 
-## Important scope and assets
-The visible characters are deliberately generic blockout placeholders, not accurate Naruto/Hinata models. For accurate likeness and a full movie-based adaptation, use character models, textures, voices, music, and story assets that you own or are licensed to use. The current build has no official movie footage, dialogue, or ripped assets.
+## Current limitations
+This is an early open-world blockout, not a finished or production-ready game. Buildings, trees, characters and landmarks are simple primitive meshes. There are no final Naruto character models, detailed terrain textures, animation rigs, quest scripting, collision system, minimap, save/load, voice acting, music, or finished combat progression yet. Region boundaries are currently broad movement limits rather than streaming world cells. Performance and gameplay have not been tested on a physical Android device.
 
-This is a gameplay foundation, not a finished game. It still needs proper 3D character meshes/rigs, animation state machine, collision/physics, touch UI refinement, audio, mission scripting, save/load, post-processing, optimized environment assets, QA and device profiling. The simple lighting is a starting point, not physically based photorealistic rendering.
+Use only character models, textures, music, voices and story assets that you own or are licensed to use. Naruto and related franchise elements are the property of their respective rights holders; this project is not affiliated with or endorsed by them.
 
-
-## v0.5.1 build workflow fix
-The GitHub Actions workflow now uses `android-actions/setup-android@v4`,
-suppresses the long licence text, and installs the required Android platform,
-build-tools, NDK, and CMake packages explicitly before running Gradle.
-The APK artifact is named `Moon-Destiny-Android-0.5.1-debug-APK`.
+## Technical notes
+- Native renderer: `app/src/main/cpp/native_engine.cpp`
+- Android activity and touch input: `app/src/main/java/com/moondestiny/game/`
+- Native build: `app/src/main/cpp/CMakeLists.txt`
+- Cloud APK workflow: `.github/workflows/android-apk.yml`
+- Package ID: `com.moondestiny.game`
