@@ -24,9 +24,9 @@ public class MainActivity extends Activity {
             if (hud != null) {
                 float[] s = NativeBridge.getState();
                 int mission = (int)s[4];
-                String objective = mission==0 ? "Reach the village gate" : mission==1 ? "Defeat 3 hostile ninjas ("+(int)s[5]+"/3)" : "Reach the eastern training field";
+                String objective = mission==0 ? "Reach the village gate" : mission==1 ? "Defeat 3 hostile ninjas ("+(int)s[5]+"/3)" : mission==2 ? "Reach the eastern forest" : "Collect 5 chakra scrolls ("+(int)s[9]+"/5)";
                 if (s[7] > 0.5f) objective = "Mission complete — keep exploring";
-                hud.setText("MOON DESTINY 0.7\nHP " + Math.round(s[3]*100) + "%   CHAKRA " + Math.round(s[2]*100) + "%\n" + objective);
+                hud.setText("MOON DESTINY 0.8\nHP " + Math.round(s[3]*100) + "%   CHAKRA " + Math.round(s[2]*100) + "%   STA " + Math.round(s[8]*100) + "%\nSCROLLS " + (int)s[9] + "/5\n" + objective);
             }
             handler.postDelayed(this, 250);
         }
@@ -44,9 +44,9 @@ public class MainActivity extends Activity {
         hud.setPadding(22,18,22,18);
         FrameLayout.LayoutParams hp = new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.LEFT); root.addView(hud,hp);
         TextView controls = new TextView(this);
-        controls.setText("LEFT: MOVE   RIGHT: LOOK   LOWER-RIGHT: ATTACK   UPPER-RIGHT: CHAKRA BURST");
-        controls.setTextColor(Color.WHITE); controls.setTextSize(9); controls.setShadowLayer(4,1,1,Color.BLACK); controls.setPadding(18,10,18,10);
-        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL); root.addView(controls,cp);
+        controls.setText("◯ MOVE JOYSTICK     ◯ DODGE     ◯ CHAKRA     ◯ ATTACK\n\nTouch right side to LOOK — inverted camera controls");
+        controls.setTextColor(Color.WHITE); controls.setTextSize(10); controls.setShadowLayer(4,1,1,Color.BLACK); controls.setPadding(18,10,18,10);
+        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL); cp.bottomMargin=18; root.addView(controls,cp);
         setContentView(root);
         loadSave();
         handler.post(hudUpdater);

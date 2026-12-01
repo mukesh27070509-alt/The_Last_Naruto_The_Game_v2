@@ -1,42 +1,65 @@
-# Moon Destiny — Android custom-engine prototype (v0.7)
+# Moon Destiny — Android custom-engine prototype (v0.9)
 
-An original, unofficial anime-inspired open-world ninja action RPG prototype built without a commercial game engine. It uses C++17, OpenGL ES 3.0, JNI, Android Java, CMake and Gradle.
+Moon Destiny is an original, unofficial anime-inspired open-world ninja action RPG prototype built without Unity, Unreal Engine, or Godot. It uses C++17, OpenGL ES 3.0, JNI, Android Java, CMake and Gradle.
 
-## v0.7 — Gameplay foundation upgrade
-- Expanded v0.6 open-world village blockout retained.
-- Multiple hostile enemy encounters with different sizes/types.
-- Melee attack now targets the nearest enemy in range.
-- Chakra Burst ability in the upper-right touch region; damages nearby enemies.
-- Three-step mission flow: reach the gate, defeat three hostile ninjas, then reach the eastern training field.
-- Mission markers in the world and live Android HUD for HP, chakra and objectives.
-- Day/night lighting cycle.
-- Basic enemy pursuit and contact damage.
-- Persistent save/load using Android SharedPreferences for player position, HP, chakra and mission progress.
-- Updated versionCode/versionName to 8 / 0.7.
+## v0.9 — Wilderness & traversal upgrade
+
+This release continues the v0.7 gameplay foundation and expands the playable world toward a connected open-world structure.
+
+### New in v0.9
+- Eastern wilderness / Forest of Death-style exploration zone.
+- Bridge and river crossing landmark.
+- 5 collectible chakra scrolls.
+- New fourth mission stage: collect all 5 scrolls.
+- Sprint system using stamina.
+- Dodge movement with short invulnerability window.
+- Stamina HUD.
+- Scroll counter HUD.
+- Additional NPC landmarks.
+- More trees and environmental geometry outside the village.
+- Mission progression now flows: village gate → defeat 3 enemies → eastern forest → collect 5 scrolls.
+- Persistent save/load remains enabled for player position, HP, chakra, mission progress and defeated enemies.
+- Version code 9 / version name 0.9.
 - Android 13 target (API 33), OpenGL ES 3.0, C++17, ARM64 and ARMv7.
 - GitHub Actions workflow retained for cloud APK compilation.
 
-## Build APK with GitHub Actions
-1. Create a GitHub repository and upload the contents of this folder, including the hidden `.github` folder.
-2. Open the **Actions** tab.
-3. Select **Build Moon Destiny Android APK** and run it, or push a commit to `main`/`master`.
-4. Download the artifact named `Moon-Destiny-Android-0.7-debug-APK`.
-5. Install `app-debug.apk` on an Android device.
-
 ## Controls
-- Drag in the lower-left screen region to move.
+
+- Drag in the lower-left region to move.
+- Hold/drag farther on the movement control to sprint while stamina remains.
+- Tap the top-left region to dodge.
 - Swipe the right/upper region to rotate the camera.
-- Tap the lower-right region to perform a melee attack when an enemy is nearby.
-- Tap the upper-right region to trigger Chakra Burst when enough chakra is available.
+- Tap the lower-right region for melee attack when an enemy is nearby.
+- Tap the upper-right region for Chakra Burst when enough chakra is available.
 
-## What is still not a finished full game
-This release is still a playable technical prototype. It does not contain production-quality 3D character meshes, skeletal animation, detailed textures, voiced dialogue, a complete Naruto story campaign, streaming world cells, advanced collision, inventory/equipment, or console-quality graphics. Those require a much larger asset and engineering pipeline.
+## Build APK with GitHub Actions
 
-Use only character models, textures, music, voices and story assets that you own or are licensed to use. Naruto and related franchise elements are the property of their respective rights holders; this project is not affiliated with or endorsed by them.
+1. Create or open your GitHub repository.
+2. Upload the contents of this folder, including `.github`.
+3. Open **Actions**.
+4. Select **Build Moon Destiny Android APK**.
+5. Run the workflow.
+6. Download the artifact named `Moon-Destiny-Android-0.9-debug-APK`.
+7. Install `app-debug.apk` on a compatible Android device.
 
-## Technical notes
+## Important limitation
+
+This remains a technical prototype, not a finished AAA/open-world game. The renderer still uses procedural primitive geometry rather than production 3D character meshes, skeletal animation, PBR texture sets, world streaming, advanced collision, voice acting, or a complete story campaign. Those require substantially more assets and engineering.
+
+The project uses an original anime-inspired presentation. Naruto and related franchise characters/world elements are copyrighted by their respective rights holders. Do not distribute copyrighted character models, textures, music, voices, or movie assets unless you have the required rights.
+
+## Technical files
+
 - Native renderer: `app/src/main/cpp/native_engine.cpp`
-- Android activity and touch input: `app/src/main/java/com/moondestiny/game/`
+- Android activity/touch UI: `app/src/main/java/com/moondestiny/game/MainActivity.java`
 - Native build: `app/src/main/cpp/CMakeLists.txt`
-- Cloud APK workflow: `.github/workflows/android-apk.yml`
+- GitHub APK workflow: `.github/workflows/android-apk.yml`
 - Package ID: `com.moondestiny.game`
+
+
+## v0.9 controls and terrain refinement
+- Dedicated left virtual joystick zone replaces the old free-form movement touch area.
+- Touch camera controls are inverted horizontally and vertically.
+- Dodge direction is inverted to match the new touch-control orientation.
+- Added procedural terrain mesh with rolling hills, valleys, flatter village roads and a flatter eastern training field.
+- Fixed native state export so stamina and scroll count reach the Java HUD correctly.

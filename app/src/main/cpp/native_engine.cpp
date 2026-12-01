@@ -5,22 +5,29 @@
 #include <algorithm>
 #include <vector>
 #include <cstring>
+#include <array>
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "MoonDestiny", __VA_ARGS__)
 
-static GLuint program=0, vao=0, vbo=0;
+static GLuint program=0, vao=0, vbo=0, terrainVao=0, terrainVbo=0;
+static GLsizei terrainVertexCount=0;
 static GLint uMvp=-1, uModel=-1, uColor=-1, uLight=-1;
 static int width=1,height=1;
 static float playerX=0, playerZ=0, camYaw=0, camPitch=0.22f, anim=0;
 static float chakra=1.0f, attackFlash=0, missionTime=0;
 static float health=1.0f, dayClock=0.30f;
+static float stamina=1.0f, dodgeTime=0.0f, invulnTime=0.0f;
+static int scrolls=0;
+static bool sprinting=false;
 static bool moving=false;
+static bool joystickActive=false;
 static float stickX=0, stickY=0, lastX=0,lastY=0;
 static int activeMission=0;
 static int missionProgress=0;
 static int defeated=0;
 static bool missionComplete=false;
 static bool burstFlash=false;
+static bool worldIntro=false;
 
 struct Enemy { float x,z,hp; int type; bool alive; };
 static Enemy enemies[] = {
@@ -77,6 +84,42 @@ static void cube(){
  glEnableVertexAttribArray(0);glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)0);
  glEnableVertexAttribArray(1);glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,6*sizeof(float),(void*)(3*sizeof(float)));
 }
+static float terrainHeight(float x,float z){
+    // Refined procedural terrain: rolling hills, shallow valleys and a flatter village path.
+    float h = 0.42f*sinf(x*0.19f)*cosf(z*0.16f)
+            + 0.20f*sinf((x+z)*0.43f)
+            + 0.12f*cosf((x-z)*0.31f);
+    float village = expf(-(x*x)/(2.0f*13.0f*13.0f) - ((z+18.0f)*(z+18.0f))/(2.0f*22.0f*22.0f));
+    h *= (1.0f-0.72f*village);
+    // Keep the main road, bridge approach and training field relatively level.
+    float road = expf(-(x*x)/(2.0f*3.8f*3.8f));
+    float field = expf(-((x-34.0f)*(x-34.0f)+(z+10.0f)*(z+10.0f))/(2.0f*10.0f*10.0f));
+    h *= (1.0f-0.78f*road-0.65f*field);
+    return h;
+}
+static void buildTerrain(){
+    const int N=48; const float minX=-48.0f,maxX=48.0f,minZ=-76.0f,maxZ=34.0f;
+    struct V{float x,y,z,nx,ny,nz;};
+    std::vector<V> verts; verts.reserve((N-1)*(N-1)*6);
+    auto pos=[&](int ix,int iz){float x=minX+(maxX-minX)*ix/(N-1),z=minZ+(maxZ-minZ)*iz/(N-1);return std::array<float,3>{x,terrainHeight(x,z),z};};
+    for(int iz=0;iz<N-1;iz++) for(int ix=0;ix<N-1;ix++){
+        auto a=pos(ix,iz),b=pos(ix+1,iz),c=pos(ix+1,iz+1),d=pos(ix,iz+1);
+        auto add=[&](auto p,auto q,auto r){float ux=q[0]-p[0],uy=q[1]-p[1],uz=q[2]-p[2],vx=r[0]-p[0],vy=r[1]-p[1],vz=r[2]-p[2];float nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;float l=sqrtf(nx*nx+ny*ny+nz*nz);nx/=l;ny/=l;nz/=l;verts.push_back({p[0],p[1],p[2],nx,ny,nz});};
+        add(a,b,c);add(a,c,d);
+    }
+    terrainVertexCount=(GLsizei)verts.size();
+    glGenVertexArrays(1,&terrainVao);glBindVertexArray(terrainVao);glGenBuffers(1,&terrainVbo);glBindBuffer(GL_ARRAY_BUFFER,terrainVbo);glBufferData(GL_ARRAY_BUFFER,verts.size()*sizeof(V),verts.data(),GL_STATIC_DRAW);
+    glEnableVertexAttribArray(0);glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(V),(void*)0);
+    glEnableVertexAttribArray(1);glVertexAttribPointer(1,3,GL_FLOAT,GL_FALSE,sizeof(V),(void*)(3*sizeof(float)));
+}
+static void drawTerrain(){
+    float model[16],mvp[16],view[16],proj[16],vp[16];ident(model);
+    float cx=playerX+sinf(camYaw)*7.4f,cz=playerZ+cosf(camYaw)*7.4f;
+    lookAt(view,cx,4.0f+camPitch*3.0f,cz,playerX,0.65f,playerZ-1.0f);
+    perspective(proj,0.92f,(float)width/(float)height,0.1f,120.0f);mul(vp,proj,view);mul(mvp,vp,model);
+    glUniformMatrix4fv(uMvp,1,GL_FALSE,mvp);glUniformMatrix4fv(uModel,1,GL_FALSE,model);glUniform4f(uColor,.22f,.38f,.24f,1.0f);
+    glBindVertexArray(terrainVao);glDrawArrays(GL_TRIANGLES,0,terrainVertexCount);glBindVertexArray(vao);
+}
 static void draw(float x,float y,float z,float sx,float sy,float sz,float r,float g,float b){
  float model[16],mvp[16],view[16],proj[16],vp[16];ident(model);
  model[0]=sx;model[5]=sy;model[10]=sz;model[12]=x;model[13]=y;model[14]=z;
@@ -105,31 +148,34 @@ static void streetLamp(float x,float z){draw(x,1.45f,z,.12f,2.9f,.12f,.18f,.18f,
 extern "C" JNIEXPORT void JNICALL Java_com_moondestiny_game_NativeBridge_init(JNIEnv*,jclass){
  GLuint a=shader(GL_VERTEX_SHADER,VS),b=shader(GL_FRAGMENT_SHADER,FS);program=glCreateProgram();glAttachShader(program,a);glAttachShader(program,b);glLinkProgram(program);glDeleteShader(a);glDeleteShader(b);
  uMvp=glGetUniformLocation(program,"uMVP");uModel=glGetUniformLocation(program,"uModel");uColor=glGetUniformLocation(program,"uColor");uLight=glGetUniformLocation(program,"uLight");
- cube();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glCullFace(GL_BACK);
+ cube();buildTerrain();glEnable(GL_DEPTH_TEST);glEnable(GL_CULL_FACE);glCullFace(GL_BACK);
 }
 extern "C" JNIEXPORT void JNICALL Java_com_moondestiny_game_NativeBridge_resize(JNIEnv*,jclass,jint w,jint h){width=w;height=std::max(1,(int)h);glViewport(0,0,width,height);}
 
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_moondestiny_game_NativeBridge_getState(JNIEnv* env,jclass){
- jfloatArray a=env->NewFloatArray(8);float s[8]={playerX,playerZ,chakra,health,(float)activeMission,(float)missionProgress,(float)defeated,missionComplete?1.0f:0.0f};env->SetFloatArrayRegion(a,0,8,s);return a;
+ jfloatArray a=env->NewFloatArray(10);float s[10]={playerX,playerZ,chakra,health,(float)activeMission,(float)missionProgress,(float)defeated,missionComplete?1.0f:0.0f,stamina,(float)scrolls};env->SetFloatArrayRegion(a,0,10,s);return a;
 }
 extern "C" JNIEXPORT void JNICALL Java_com_moondestiny_game_NativeBridge_loadState(JNIEnv*,jclass,jfloat x,jfloat z,jfloat c,jfloat hp,jint mission,jint progress,jint kills){
- playerX=std::clamp(x,-43.0f,43.0f);playerZ=std::clamp(z,-68.0f,28.0f);chakra=std::clamp(c,0.0f,1.0f);health=std::clamp(hp,0.0f,1.0f);activeMission=std::clamp(mission,0,2);missionProgress=std::max(0,(int)progress);defeated=std::max(0,(int)kills);
+ playerX=std::clamp(x,-43.0f,43.0f);playerZ=std::clamp(z,-68.0f,28.0f);chakra=std::clamp(c,0.0f,1.0f);health=std::clamp(hp,0.0f,1.0f);activeMission=std::clamp(mission,0,3);missionProgress=std::max(0,(int)progress);defeated=std::max(0,(int)kills);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_moondestiny_game_NativeBridge_render(JNIEnv*,jclass){
  anim+=.016f;missionTime+=.016f;dayClock=fmodf(dayClock+.00035f,1.0f);if(attackFlash>0)attackFlash-=.035f;
+ if(dodgeTime>0)dodgeTime-=.016f; if(invulnTime>0)invulnTime-=.016f;
  if(chakra<1.0f)chakra=std::min(1.0f,chakra+.0009f);
+ if(!sprinting)stamina=std::min(1.0f,stamina+.0018f);
  // Enemy pursuit and simple damage.
- for(auto &e:enemies){if(!e.alive)continue;float dx=playerX-e.x,dz=playerZ-e.z,d=sqrtf(dx*dx+dz*dz);if(d>1.7f&&d<12.0f){e.x+=(dx/(d+.001f))*.0065f;e.z+=(dz/(d+.001f))*.0065f;}if(d<1.25f)health=std::max(0.0f,health-.0009f);}
- if(health<=0){playerX=0;playerZ=0;health=1.0f;}
+ for(auto &e:enemies){if(!e.alive)continue;float dx=playerX-e.x,dz=playerZ-e.z,d=sqrtf(dx*dx+dz*dz);if(d>1.7f&&d<12.0f){e.x+=(dx/(d+.001f))*.0065f;e.z+=(dz/(d+.001f))*.0065f;}if(d<1.25f && invulnTime<=0.0f)health=std::max(0.0f,health-.0009f);}
+ if(health<=0){playerX=0;playerZ=0;health=1.0f;chakra=1.0f;stamina=1.0f;}
  if(activeMission==0 && playerZ<-31){activeMission=1;missionProgress=0;}
  if(activeMission==1 && missionProgress>=3){activeMission=2;missionComplete=false;missionProgress=0;}
- if(activeMission==2 && playerX>27 && playerZ<-18)missionComplete=true;
+ if(activeMission==2 && playerX>27 && playerZ<-18){activeMission=3;missionComplete=false;missionProgress=0;}
+ if(activeMission==3 && scrolls>=5)missionComplete=true;
 
  float sun=0.5f+0.5f*sinf(dayClock*6.2831853f);float skyR=.20f+.20f*sun,skyG=.30f+.30f*sun,skyB=.48f+.40f*sun;
  glClearColor(skyR,skyG,skyB,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
  glUseProgram(program);glBindVertexArray(vao);glUniform3f(uLight,-.48f,.70f+.25f*sun,.34f);
- draw(0,-.72f,-8,100,.32f,100,.25f,.39f,.25f);draw(0,-.50f,-8,9,.08f,82,.54f,.49f,.40f);draw(0,-.46f,-8,42,.07f,8,.58f,.52f,.43f);draw(0,-.43f,-8,22,.06f,22,.61f,.55f,.45f);
+ drawTerrain();draw(0,-.50f,-8,7.6f,.08f,82,.54f,.49f,.40f);draw(0,-.46f,-8,42,.07f,8,.58f,.52f,.43f);draw(0,-.43f,-8,22,.06f,22,.61f,.55f,.45f);
  for(int i=0;i<5;i++){float z=-19.0f+i*7.0f;villageHouse(-15.0f,z,5.2f,3.8f,4.2f,.55f,.22f,.17f);villageHouse(15.0f,z-2.0f,5.4f,4.4f,4.5f,.25f,.34f,.48f);} 
  villageHouse(-7.5f,-25,6.5f,5.0f,5.0f,.60f,.27f,.17f);villageHouse(8.0f,-29,7.0f,5.4f,5.2f,.58f,.28f,.16f);villageHouse(-17.0f,8,5.5f,3.6f,4.5f,.35f,.25f,.18f);villageHouse(17.0f,10,5.5f,3.8f,4.5f,.24f,.32f,.48f);
  draw(-5.5f,2.0f,-36,1.0f,4.0f,1.0f,.42f,.28f,.18f);draw(5.5f,2.0f,-36,1.0f,4.0f,1.0f,.42f,.28f,.18f);draw(0,4.1f,-36,12.0f,.9f,1.2f,.62f,.25f,.17f);draw(0,5.0f,-36,8.5f,.35f,1.3f,.22f,.18f,.15f);
@@ -137,17 +183,55 @@ extern "C" JNIEXPORT void JNICALL Java_com_moondestiny_game_NativeBridge_render(
  for(int i=0;i<13;i++){float z=-47.0f+i*5.7f;tree(-25.0f,z,1.0f+(i%3)*.12f);tree(25.0f,z-2.0f,1.0f+(i%2)*.16f);}for(int i=0;i<18;i++){float x=-39.0f+(i%9)*9.5f;float z=-63.0f-(i/9)*8.0f;tree(x,z,1.25f);}
  draw(34,-.48f,-7,17,.07f,17,.34f,.43f,.25f);for(int i=0;i<5;i++){float x=29.0f+i*2.5f;draw(x,1.0f,-8,.22f,2.0f,.22f,.42f,.25f,.14f);draw(x,2.1f,-8,.85f,.18f,.85f,.72f,.61f,.42f);}draw(35,-.35f,-22,10,.12f,7,.16f,.42f,.58f);
  for(int i=0;i<7;i++){streetLamp(-5.7f,-30.0f+i*8.0f);streetLamp(5.7f,-30.0f+i*8.0f);}for(int i=0;i<8;i++){float x=-3.5f+(i%4)*2.3f;float z=-14.0f-(i/4)*5.0f;draw(x,.08f,z,.8f,.16f,.8f,.63f,.31f,.13f);}
+ // Forest of Death / wilderness zone beyond the eastern field.
+ draw(37,-.47f,-38,12,.08f,20,.18f,.34f,.20f);
+ for(int i=0;i<20;i++){float x=30.0f+(i%5)*3.4f;float z=-31.0f-(i/5)*6.0f;tree(x,z,1.1f+(i%3)*.12f);}
+ // Bridge and river crossing.
+ draw(34,-.34f,-28,18,.12f,3.8f,.43f,.28f,.16f);
+ draw(25,-.50f,-28,9,.08f,16,.15f,.32f,.46f);
+ // Collectible chakra scrolls.
+ for(int i=0;i<5;i++){float sx=31.0f+(i%3)*4.0f;float sz=-40.0f-(i/3)*7.0f; if(scrolls<=i) draw(sx,1.0f,sz,.28f,.55f,.18f,.95f,.76f,.20f);}
+ // Simple NPC landmarks.
+ character(-2.5f,2.5f,false,0); character(3.0f,4.0f,false,1);
  // Mission markers.
  if(activeMission==0)draw(0,2.4f,-34,.5f,.5f,.5f,1.0f,.75f,.18f);
  if(activeMission==1){for(int i=0;i<3;i++)if(i<missionProgress+1)draw(-2.5f+i*2.5f,1.8f,-18,.35f,.35f,.35f,.18f,.62f,1.0f);}
  if(activeMission==2)draw(30,2.2f,-22,.6f,.6f,.6f,.18f,.62f,1.0f);
+ if(activeMission==3)for(int i=0;i<5;i++)if(scrolls<=i)draw(31.0f+(i%3)*4.0f,1.9f,-40.0f-(i/3)*7.0f,.32f,.32f,.32f,.95f,.76f,.20f);
  character(playerX,playerZ,true);
  for(auto &e:enemies)if(e.alive)character(e.x,e.z,false,e.type);
  for(int i=0;i<4;i++){float nx=-10.0f+i*6.7f;float nz=-12.0f-(i%2)*5.0f;character(nx,nz,false,0);}
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_moondestiny_game_NativeBridge_touch(JNIEnv*,jclass,jfloat x,jfloat y,jint action){
- if(action==0){lastX=x;lastY=y;if(x<.45f&&y>.48f){moving=true;stickX=x;stickY=y;}else if(x>.70f&&y>.70f){float best=999;int bi=-1;for(int i=0;i<(int)(sizeof(enemies)/sizeof(enemies[0]));++i){if(!enemies[i].alive)continue;float dx=playerX-enemies[i].x,dz=playerZ-enemies[i].z,d=sqrtf(dx*dx+dz*dz);if(d<best){best=d;bi=i;}}if(bi>=0&&best<3.8f&&chakra>.06f){enemies[bi].hp-=.34f;attackFlash=.7f;chakra=std::max(0.0f,chakra-.06f);if(enemies[bi].hp<=0){enemies[bi].alive=false;defeated++;if(activeMission==1)missionProgress++;}}}
- else if(x>.70f&&y<.45f){if(chakra>.20f){chakra-=.20f;burstFlash=true;for(auto &e:enemies){if(!e.alive)continue;float dx=playerX-e.x,dz=playerZ-e.z,d=sqrtf(dx*dx+dz*dz);if(d<6.0f){e.hp-=.7f;if(e.hp<=0){e.alive=false;defeated++;if(activeMission==1)missionProgress++;}}}attackFlash=1.0f;}}
- } else if(action==2){if(moving&&x<.55f&&y>.4f){float dx=x-stickX,dy=y-stickY;playerX+=dx*3.8f;playerZ+=dy*3.8f;playerX=std::clamp(playerX,-43.0f,43.0f);playerZ=std::clamp(playerZ,-68.0f,28.0f);stickX=x;stickY=y;}else if(x>.45f&&y<.65f){camYaw+=(x-lastX)*2.2f;camPitch=std::clamp(camPitch+(y-lastY)*.8f,-.2f,.55f);lastX=x;lastY=y;}}else if(action==1||action==3)moving=false;
+    // v0.9 controls: dedicated left virtual joystick; right-side touch is camera.
+    // Camera axes are inverted for the requested touch-control inversion.
+    if(action==0){
+        lastX=x;lastY=y;
+        if(x<.38f && y>.55f){ joystickActive=true;moving=true;stickX=x;stickY=y; }
+        else if(x<.24f && y<.30f && stamina>.12f){
+            stamina-=.12f;invulnTime=.35f;dodgeTime=.35f;
+            playerX=std::clamp(playerX+sinf(camYaw)*2.0f,-43.0f,43.0f);
+            playerZ=std::clamp(playerZ+cosf(camYaw)*2.0f,-68.0f,28.0f);
+        }
+        else if(x>.72f&&y>.72f){
+            float best=999;int bi=-1;
+            for(int i=0;i<(int)(sizeof(enemies)/sizeof(enemies[0]));++i){if(!enemies[i].alive)continue;float dx=playerX-enemies[i].x,dz=playerZ-enemies[i].z,d=sqrtf(dx*dx+dz*dz);if(d<best){best=d;bi=i;}}
+            if(bi>=0&&best<3.8f&&chakra>.06f){enemies[bi].hp-=.34f;attackFlash=.7f;chakra=std::max(0.0f,chakra-.06f);if(enemies[bi].hp<=0){enemies[bi].alive=false;defeated++;if(activeMission==1)missionProgress++;}}
+        }
+        else if(x>.72f&&y<.42f){
+            if(chakra>.20f){chakra-=.20f;burstFlash=true;for(auto &e:enemies){if(!e.alive)continue;float dx=playerX-e.x,dz=playerZ-e.z,d=sqrtf(dx*dx+dz*dz);if(d<6.0f){e.hp-=.7f;if(e.hp<=0){e.alive=false;defeated++;if(activeMission==1)missionProgress++;}}}attackFlash=1.0f;}
+        }
+    } else if(action==2){
+        if(joystickActive && x<.46f && y>.48f){
+            float dx=x-stickX,dy=y-stickY;float mag=sqrtf(dx*dx+dy*dy);sprinting=mag>.13f&&stamina>.01f;
+            float speed=sprinting?5.4f:3.8f;playerX+=dx*speed;playerZ+=dy*speed;
+            if(sprinting)stamina=std::max(0.0f,stamina-.0032f);
+            playerX=std::clamp(playerX,-43.0f,43.0f);playerZ=std::clamp(playerZ,-68.0f,28.0f);
+            for(int i=0;i<5;i++){float sx=31.0f+(i%3)*4.0f;float sz=-40.0f-(i/3)*7.0f;float ddx=playerX-sx,ddz=playerZ-sz;if(scrolls<=i&&ddx*ddx+ddz*ddz<3.0f)scrolls++;}
+            stickX=x;stickY=y;
+        } else if(x>.42f&&y<.72f){
+            camYaw-=(x-lastX)*2.2f;camPitch=std::clamp(camPitch-(y-lastY)*.8f,-.2f,.55f);lastX=x;lastY=y;
+        }
+    } else if(action==1||action==3){joystickActive=false;moving=false;sprinting=false;}
 }
