@@ -7,5 +7,5 @@ final class NativeBridge {
     static native void render();
     static native void touch(float x, float y, int action);
     static native float[] getState();
-    static native void loadState(float x, float z, float chakra, float health, int mission, int progress, int kills);
+    static native void loadState(float x, float z, float chakra, float health, int mission, int progress, int kills, float stamina, int scrolls);
 }

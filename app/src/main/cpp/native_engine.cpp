@@ -97,8 +97,16 @@ static float terrainHeight(float x,float z){
     h *= (1.0f-0.78f*road-0.65f*field);
     return h;
 }
+static bool canMoveTo(float nx,float nz){
+    nx=std::clamp(nx,-43.0f,43.0f); nz=std::clamp(nz,-68.0f,28.0f);
+    float current=terrainHeight(playerX,playerZ), next=terrainHeight(nx,nz);
+    // Prevent the player from climbing an unrealistic procedural cliff in one frame.
+    return fabsf(next-current) < 0.34f;
+}
+static float groundY(float x,float z){ return terrainHeight(x,z); }
+
 static void buildTerrain(){
-    const int N=48; const float minX=-48.0f,maxX=48.0f,minZ=-76.0f,maxZ=34.0f;
+    const int N=72; const float minX=-48.0f,maxX=48.0f,minZ=-76.0f,maxZ=34.0f;
     struct V{float x,y,z,nx,ny,nz;};
     std::vector<V> verts; verts.reserve((N-1)*(N-1)*6);
     auto pos=[&](int ix,int iz){float x=minX+(maxX-minX)*ix/(N-1),z=minZ+(maxZ-minZ)*iz/(N-1);return std::array<float,3>{x,terrainHeight(x,z),z};};
@@ -115,7 +123,7 @@ static void buildTerrain(){
 static void drawTerrain(){
     float model[16],mvp[16],view[16],proj[16],vp[16];ident(model);
     float cx=playerX+sinf(camYaw)*7.4f,cz=playerZ+cosf(camYaw)*7.4f;
-    lookAt(view,cx,4.0f+camPitch*3.0f,cz,playerX,0.65f,playerZ-1.0f);
+    lookAt(view,cx,groundY(playerX,playerZ)+4.0f+camPitch*3.0f,cz,playerX,groundY(playerX,playerZ)+0.9f,playerZ-1.0f);
     perspective(proj,0.92f,(float)width/(float)height,0.1f,120.0f);mul(vp,proj,view);mul(mvp,vp,model);
     glUniformMatrix4fv(uMvp,1,GL_FALSE,mvp);glUniformMatrix4fv(uModel,1,GL_FALSE,model);glUniform4f(uColor,.22f,.38f,.24f,1.0f);
     glBindVertexArray(terrainVao);glDrawArrays(GL_TRIANGLES,0,terrainVertexCount);glBindVertexArray(vao);
@@ -124,7 +132,7 @@ static void draw(float x,float y,float z,float sx,float sy,float sz,float r,floa
  float model[16],mvp[16],view[16],proj[16],vp[16];ident(model);
  model[0]=sx;model[5]=sy;model[10]=sz;model[12]=x;model[13]=y;model[14]=z;
  float cx=playerX+sinf(camYaw)*7.4f,cz=playerZ+cosf(camYaw)*7.4f;
- lookAt(view,cx,4.0f+camPitch*3.0f,cz,playerX,0.65f,playerZ-1.0f);
+ lookAt(view,cx,groundY(playerX,playerZ)+4.0f+camPitch*3.0f,cz,playerX,groundY(playerX,playerZ)+0.9f,playerZ-1.0f);
  perspective(proj,0.92f,(float)width/(float)height,0.1f,100.0f);
  mul(vp,proj,view);mul(mvp,vp,model);
  glUniformMatrix4fv(uMvp,1,GL_FALSE,mvp);glUniformMatrix4fv(uModel,1,GL_FALSE,model);
@@ -134,14 +142,14 @@ static void character(float x,float z,bool hero,int type=0){
  float bob=hero?sinf(anim*7)*0.035f:0;
  float coatR=hero?0.12f:(type==2?0.42f:0.35f),coatG=hero?0.28f:(type==2?0.20f:0.12f),coatB=hero?0.62f:(type==1?0.16f:0.24f);
  float scale=hero?1.0f:(type==2?1.15f:0.9f);
- draw(x,0.15f+bob,z,.72f*scale,1.0f*scale,.43f*scale,coatR,coatG,coatB);
- draw(x,0.95f*scale+bob,z,.52f*scale,.52f*scale,.5f*scale,.78f,.58f,.43f);
- draw(x-.21f*scale,-.48f*scale,z,.22f*scale,.72f*scale,.24f*scale,.12f,.13f,.18f);
- draw(x+.21f*scale,-.48f*scale,z,.22f*scale,.72f*scale,.24f*scale,.12f,.13f,.18f);
- draw(x,1.28f*scale+bob,z,.72f*scale,.16f*scale,.68f*scale,.16f,.13f,.10f);
- if(hero && attackFlash>0){draw(x+.65f,.35f+bob,z-.2f,.6f,.6f,.6f,.18f,.62f,1.0f);}
+ draw(x,groundY(x,z)+0.58f+bob,z,.72f*scale,1.0f*scale,.43f*scale,coatR,coatG,coatB);
+ draw(x,groundY(x,z)+1.38f*scale+bob,z,.52f*scale,.52f*scale,.5f*scale,.78f,.58f,.43f);
+ draw(x-.21f*scale,groundY(x,z)+0.24f*scale,z,.22f*scale,.48f*scale,.24f*scale,.12f,.13f,.18f);
+ draw(x+.21f*scale,groundY(x,z)+0.24f*scale,z,.22f*scale,.48f*scale,.24f*scale,.12f,.13f,.18f);
+ draw(x,groundY(x,z)+1.70f*scale+bob,z,.72f*scale,.16f*scale,.68f*scale,.16f,.13f,.10f);
+ if(hero && attackFlash>0){draw(x+.65f,groundY(x,z)+.35f+bob,z-.2f,.6f,.6f,.6f,.18f,.62f,1.0f);}
 }
-static void tree(float x,float z,float scale){draw(x,0.65f,z,.34f,1.3f*scale,.34f,.28f,.17f,.10f);draw(x,1.65f*scale,z,.95f*scale,1.55f*scale,.95f*scale,.12f,.34f,.20f);draw(x-.28f*scale,2.05f*scale,z+.08f,.62f*scale,.72f*scale,.62f*scale,.18f,.43f,.24f);}
+static void tree(float x,float z,float scale){draw(x,groundY(x,z)+0.65f,z,.34f,1.3f*scale,.34f,.28f,.17f,.10f);draw(x,groundY(x,z)+1.65f*scale,z,.95f*scale,1.55f*scale,.95f*scale,.12f,.34f,.20f);draw(x-.28f*scale,groundY(x,z)+2.05f*scale,z+.08f,.62f*scale,.72f*scale,.62f*scale,.18f,.43f,.24f);}
 static void villageHouse(float x,float z,float w,float h,float d,float rr,float rg,float rb){draw(x,h*.5f,z,w,h,d,.78f,.68f,.52f);draw(x,h+.22f,z,w*1.12f,.38f,d*1.12f,rr,rg,rb);draw(x,h*.42f,z+d*.505f,w*.24f,h*.48f,.06f,.24f,.30f,.38f);draw(x-w*.28f,h*.72f,z+d*.505f,w*.18f,.22f,.06f,.24f,.30f,.38f);}
 static void streetLamp(float x,float z){draw(x,1.45f,z,.12f,2.9f,.12f,.18f,.18f,.20f);draw(x,2.95f,z,.55f,.28f,.55f,.92f,.72f,.34f);}
 
@@ -155,8 +163,8 @@ extern "C" JNIEXPORT void JNICALL Java_com_moondestiny_game_NativeBridge_resize(
 extern "C" JNIEXPORT jfloatArray JNICALL Java_com_moondestiny_game_NativeBridge_getState(JNIEnv* env,jclass){
  jfloatArray a=env->NewFloatArray(10);float s[10]={playerX,playerZ,chakra,health,(float)activeMission,(float)missionProgress,(float)defeated,missionComplete?1.0f:0.0f,stamina,(float)scrolls};env->SetFloatArrayRegion(a,0,10,s);return a;
 }
-extern "C" JNIEXPORT void JNICALL Java_com_moondestiny_game_NativeBridge_loadState(JNIEnv*,jclass,jfloat x,jfloat z,jfloat c,jfloat hp,jint mission,jint progress,jint kills){
- playerX=std::clamp(x,-43.0f,43.0f);playerZ=std::clamp(z,-68.0f,28.0f);chakra=std::clamp(c,0.0f,1.0f);health=std::clamp(hp,0.0f,1.0f);activeMission=std::clamp(mission,0,3);missionProgress=std::max(0,(int)progress);defeated=std::max(0,(int)kills);
+extern "C" JNIEXPORT void JNICALL Java_com_moondestiny_game_NativeBridge_loadState(JNIEnv*,jclass,jfloat x,jfloat z,jfloat c,jfloat hp,jint mission,jint progress,jint kills,jfloat sta,jint savedScrolls){
+ playerX=std::clamp(x,-43.0f,43.0f);playerZ=std::clamp(z,-68.0f,28.0f);chakra=std::clamp(c,0.0f,1.0f);health=std::clamp(hp,0.0f,1.0f);activeMission=std::clamp(mission,0,3);missionProgress=std::max(0,(int)progress);defeated=std::max(0,(int)kills);stamina=std::clamp(sta,0.0f,1.0f);scrolls=std::clamp((int)savedScrolls,0,5);
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_moondestiny_game_NativeBridge_render(JNIEnv*,jclass){
@@ -204,7 +212,8 @@ extern "C" JNIEXPORT void JNICALL Java_com_moondestiny_game_NativeBridge_render(
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_moondestiny_game_NativeBridge_touch(JNIEnv*,jclass,jfloat x,jfloat y,jint action){
-    // v0.9 controls: dedicated left virtual joystick; right-side touch is camera.
+    if(action==4){lastX=x;lastY=y;return;}
+    // v1.0 controls: dedicated left virtual joystick; right-side touch is camera.
     // Camera axes are inverted for the requested touch-control inversion.
     if(action==0){
         lastX=x;lastY=y;
@@ -223,15 +232,31 @@ extern "C" JNIEXPORT void JNICALL Java_com_moondestiny_game_NativeBridge_touch(J
             if(chakra>.20f){chakra-=.20f;burstFlash=true;for(auto &e:enemies){if(!e.alive)continue;float dx=playerX-e.x,dz=playerZ-e.z,d=sqrtf(dx*dx+dz*dz);if(d<6.0f){e.hp-=.7f;if(e.hp<=0){e.alive=false;defeated++;if(activeMission==1)missionProgress++;}}}attackFlash=1.0f;}
         }
     } else if(action==2){
-        if(joystickActive && x<.46f && y>.48f){
-            float dx=x-stickX,dy=y-stickY;float mag=sqrtf(dx*dx+dy*dy);sprinting=mag>.13f&&stamina>.01f;
-            float speed=sprinting?5.4f:3.8f;playerX+=dx*speed;playerZ+=dy*speed;
-            if(sprinting)stamina=std::max(0.0f,stamina-.0032f);
-            playerX=std::clamp(playerX,-43.0f,43.0f);playerZ=std::clamp(playerZ,-68.0f,28.0f);
+        if(joystickActive && x<.42f && y>.50f){
+            // The Java overlay sends the joystick displacement from a fixed center.
+            // Do not use the previous touch position as the new origin; that caused
+            // movement to collapse to nearly zero after the first frame.
+            float dx=std::clamp((x-.16f)/.12f,-1.0f,1.0f);
+            float dy=std::clamp((y-.80f)/.12f,-1.0f,1.0f);
+            float mag=sqrtf(dx*dx+dy*dy); if(mag>1.0f){dx/=mag;dy/=mag;mag=1.0f;}
+            sprinting=mag>.72f&&stamina>.01f;
+            float speed=sprinting?0.092f:0.060f;
+            // Invert the vertical stick axis so up on the screen means forward.
+            float forward=-dy;
+            float right=dx;
+            float nx=playerX + (sinf(camYaw)*forward + cosf(camYaw)*right)*speed;
+            float nz=playerZ + (cosf(camYaw)*forward - sinf(camYaw)*right)*speed;
+            if(canMoveTo(nx,nz)){playerX=nx;playerZ=nz;}
+            if(sprinting)stamina=std::max(0.0f,stamina-.0045f);
             for(int i=0;i<5;i++){float sx=31.0f+(i%3)*4.0f;float sz=-40.0f-(i/3)*7.0f;float ddx=playerX-sx,ddz=playerZ-sz;if(scrolls<=i&&ddx*ddx+ddz*ddz<3.0f)scrolls++;}
-            stickX=x;stickY=y;
-        } else if(x>.42f&&y<.72f){
-            camYaw-=(x-lastX)*2.2f;camPitch=std::clamp(camPitch-(y-lastY)*.8f,-.2f,.55f);lastX=x;lastY=y;
+        } else if(x>.42f){
+            // Inverted touch camera: moving finger right rotates camera left and
+            // moving finger up rotates camera down.
+            camYaw-=(x-lastX)*2.2f;
+            camPitch=std::clamp(camPitch-(y-lastY)*.8f,-.2f,.55f);
+            lastX=x;lastY=y;
         }
-    } else if(action==1||action==3){joystickActive=false;moving=false;sprinting=false;}
+    } else if(action==1||action==3){
+        joystickActive=false;moving=false;sprinting=false;
+    }
 }
